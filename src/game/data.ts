@@ -34,7 +34,7 @@ export const ARENA_BOUNDS = {
   bottom: 316,
 };
 
-export const INPUT_BUFFER_WINDOW = 0.15; // 150ms responsive input buffer
+export const INPUT_BUFFER_WINDOW = 0.18; // 180ms responsive input buffer
 export const WOLF_INSTINCT_MAX = 4;
 export const WOLF_INSTINCT_WINDOW = 1.2; // 1.20s baseline
 export const SACRED_JUDGMENT_WINDOW = 2.6;
