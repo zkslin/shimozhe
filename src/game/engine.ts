@@ -654,6 +654,8 @@ export class GameEngine {
       ghostCritAttackId: 0,
       dmnS5CritReady: false,
       dmnS5CritAttackId: 0,
+      parryNovaTimer: 0,
+      parryNovaAttackId: 0,
       nightfallTimer: 0,
       hpDrainAccum: 0,
       dashHitEnemyIds: [],
@@ -2156,6 +2158,28 @@ export class GameEngine {
         }
       }
     }
+    if (p.curse >= 40 && this.hasMechanism('curse_shadow_veil')) {
+      this.slashArcs.push({
+        x: p.x,
+        y: p.y,
+        angle: 0,
+        radius: 62,
+        arcDeg: 360,
+        color: '#9D4EDD',
+        coreColor: '#f3e8ff',
+        life: 0.2,
+        maxLife: 0.2,
+        reverse: false,
+        isHeavy: false,
+      });
+      for (const e of this.enemies) {
+        if (e.state !== 'dead' && !e.bossInvuln && Math.hypot(e.x - p.x, e.y - p.y) <= 64 + e.radius) {
+          this.applyElementToEnemy(e, 'shadow');
+          e.elements.shadowSlowTimer = Math.max(e.elements.shadowSlowTimer, 2.2);
+        }
+      }
+      this.spawnBurst(p.x, p.y, '#9D4EDD', 10, 68);
+    }
   }
 
   private triggerAbyssEchoWave() {
@@ -3177,6 +3201,10 @@ export class GameEngine {
         }
       }
     }
+    if (isRealHitDodge && this.hasMechanism('parry_blood_nova')) {
+      p.parryNovaTimer = 1.8;
+      this.addFloatingText(p.x, p.y - 48, '血契蓄能!', '#fb7185', 9.5, true);
+    }
 
     if (p.form !== 'sacred' || p.dodgeFulfilledThisDash) return;
     let fulfilled = isRealHitDodge;
@@ -3362,6 +3390,7 @@ export class GameEngine {
     }
     if (p.dodgeCooldown > 0) p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
     if (p.armorRendTimer > 0) p.armorRendTimer = Math.max(0, p.armorRendTimer - dt);
+    if (p.parryNovaTimer > 0) p.parryNovaTimer = Math.max(0, p.parryNovaTimer - dt);
     if (p.heavyCooldown > 0) p.heavyCooldown = Math.max(0, p.heavyCooldown - dt);
     if (p.skillECooldown > 0) p.skillECooldown = Math.max(0, p.skillECooldown - dt);
     if (p.switchCooldown > 0) p.switchCooldown = Math.max(0, p.switchCooldown - dt);
@@ -3914,9 +3943,11 @@ export class GameEngine {
         isArmorRendActive ||
         (p.form === 'wolf' && p.upgrades.includes('beh_instinct_grace') && atk.name.includes('强化撕裂')));
 
+    const emberPactCritAdd =
+      enemy.elements.burnTimer > 0 && synergies.some((s) => s.id === 'syn_ember_pact') ? 0.08 : 0;
     const finalCritRate = isShieldBlocked
       ? 0
-      : Math.max(0, Math.min(1, 0.05 + outerCritRateAdd + innerCritRate + curseCritRate));
+      : Math.max(0, Math.min(1, 0.05 + outerCritRateAdd + innerCritRate + curseCritRate + emberPactCritAdd));
     const isCrit = !isShieldBlocked && (forceCrit || Math.random() <= finalCritRate);
 
     if (isShieldBlocked) {
@@ -3945,6 +3976,17 @@ export class GameEngine {
     } else if (p.upgrades.includes('CRS_04')) {
       // CRS_04 Blind Rage new tradeoff: non-crit hits deal 25% less damage
       independentMult *= 0.75;
+    }
+
+    const comboDefForDmg = WEAPON_ATTACKS[p.weapon].combo;
+    const isBasicForDmg = atk.step !== 'HEAVY' && atk.step !== 'SKILL_E';
+    const isFinisherForDmg = isBasicForDmg && atk.step === comboDefForDmg[comboDefForDmg.length - 1].step;
+    if (
+      enemy.state === 'stagger' &&
+      (atk.isHeavy || isFinisherForDmg) &&
+      synergies.some((s) => s.id === 'syn_hunter_finale')
+    ) {
+      independentMult *= 1.25;
     }
 
     const dmg = step3Inner * independentMult;
@@ -4046,6 +4088,84 @@ export class GameEngine {
     if (enemy.elements.bleedTimer > 0 && this.hasMechanism('blood_lightning_arc') && Math.random() < 0.35) {
       this.applyElementToEnemy(enemy, 'lightning');
       this.addFloatingText(enemy.x, enemy.y - 34, '血雷引动', '#facc15', 9);
+    }
+    if (
+      enemy.elements.bleedTimer > 0 &&
+      enemy.elements.shockTimer > 0 &&
+      synergies.some((s) => s.id === 'syn_blood_thunder')
+    ) {
+      this.addDemonGauge(4);
+    }
+    if (
+      this.hasMechanism('parry_blood_nova') &&
+      (p.parryNovaTimer > 0 || p.parryNovaAttackId === p.currentAttackId)
+    ) {
+      if (p.parryNovaTimer > 0) {
+        p.parryNovaTimer = 0;
+        p.parryNovaAttackId = p.currentAttackId;
+        this.delayedShockwaves.push({
+          x: enemy.x,
+          y: enemy.y,
+          timer: 0.03,
+          radius: 72,
+          damage: 24,
+          color: '#fb7185',
+          attackId: this.nextAttackId++,
+        });
+        this.spawnBurst(enemy.x, enemy.y, '#fb7185', 16, 130);
+        this.addFloatingText(enemy.x, enemy.y - 38, '血契反震!', '#fb7185', 11, true);
+      }
+      this.applyBleedToEnemy(enemy, 2);
+    }
+    if (isCrit && enemy.elements.chillTimer > 0 && this.hasMechanism('frost_shatter_execute')) {
+      enemy.staggerGauge += 18;
+      this.delayedShockwaves.push({
+        x: enemy.x,
+        y: enemy.y,
+        timer: 0.03,
+        radius: 64,
+        damage: 22,
+        color: '#38bdf8',
+        attackId: this.nextAttackId++,
+      });
+      this.spawnBurst(enemy.x, enemy.y, '#7dd3fc', 14, 120);
+      this.addFloatingText(enemy.x, enemy.y - 36, '碎冰处决!', '#38bdf8', 10.5, true);
+    }
+    if (enemy.elements.shadowTimer > 0 && this.hasMechanism('shadow_chain_bolt')) {
+      let chains = 0;
+      for (const other of this.enemies) {
+        if (chains >= 2) break;
+        if (
+          other.id !== enemy.id &&
+          other.state !== 'dead' &&
+          !other.bossInvuln &&
+          Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 115
+        ) {
+          chains++;
+          other.hp -= 14;
+          other.hitFlash = 0.1;
+          this.applyElementToEnemy(other, 'shadow');
+          this.spawnBurst(other.x, other.y, '#c084fc', 7, 75);
+          this.addFloatingText(other.x, other.y - 20, '14', '#c084fc', 9.5);
+          if (other.hp <= 0) {
+            this.handleEnemyDeath(other);
+          }
+        }
+      }
+    }
+    if (isWeaponFinisher && enemy.elements.burnTimer > 0 && this.hasMechanism('finisher_ember_burst')) {
+      this.addDemonGauge(8);
+      this.delayedShockwaves.push({
+        x: enemy.x,
+        y: enemy.y,
+        timer: 0.04,
+        radius: 62,
+        damage: 24,
+        color: '#FF5400',
+        attackId: this.nextAttackId++,
+      });
+      this.spawnBurst(enemy.x, enemy.y, '#FF5400', 14, 125);
+      this.addFloatingText(enemy.x, enemy.y - 36, '终结余烬 +8魂', '#fb923c', 10, true);
     }
 
     // Sacred Oath Echo heal & AoE knockback
@@ -4321,9 +4441,16 @@ export class GameEngine {
 
     const kbResist = enemy.isBoss ? 0.18 : enemy.kind === 'butcher' ? 0.45 : 1;
     let didBreak = false;
+    const frostShadowStaggerMult =
+      enemy.elements.chillTimer > 0 &&
+      enemy.elements.shadowTimer > 0 &&
+      this.getActiveSynergies().some((s) => s.id === 'syn_frost_shadow')
+        ? 1.3
+        : 1;
     const staggerMult =
       (this.player.upgrades.includes('beh_heavy_break') ? 1.5 : 1) *
-      (1 + this.getAltarLevel('BST_B4') * 0.15);
+      (1 + this.getAltarLevel('BST_B4') * 0.15) *
+      frostShadowStaggerMult;
     const staggerAdd = (isHeavy ? 32 : 12) * staggerMult;
     enemy.staggerGauge += staggerAdd;
     if (enemy.staggerGauge >= enemy.maxStagger && enemy.state !== 'stagger') {
@@ -4339,6 +4466,12 @@ export class GameEngine {
         this.hasMechanism('stagger_soul_spark')
       ) {
         this.spawnLootDrop('soul', enemy.x, enemy.y, { amount: 6 });
+      }
+      if (this.hasMechanism('stagger_blood_siphon')) {
+        const siphonHeal = Math.max(4, Math.round(this.player.maxHp * 0.06));
+        this.healPlayer(siphonHeal);
+        this.player.ghostStepTimer = Math.max(this.player.ghostStepTimer, 1.6);
+        this.addFloatingText(this.player.x, this.player.y - 36, `破防噬血 +${siphonHeal}`, '#fb7185', 10, true);
       }
     }
 

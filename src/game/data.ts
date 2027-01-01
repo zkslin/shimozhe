@@ -1532,6 +1532,42 @@ export const MECHANISM_AFFIX_POOL: Record<GearMechanismKey, GearAffix> = {
     tags: ['blood', 'curse'],
     summary: '生命上限锁定为 70%，但流血跳伤间隔缩短至 0.66 秒。',
   },
+  parry_blood_nova: {
+    key: 'parry_blood_nova',
+    label: '血契反震',
+    tags: ['blood', 'dodge'],
+    summary: '完美闪避后 1.8 秒内下一次命中触发血色震荡波，并对目标施加 2 层流血。',
+  },
+  frost_shatter_execute: {
+    key: 'frost_shatter_execute',
+    label: '碎冰处决',
+    tags: ['ice', 'crit', 'stagger'],
+    summary: '暴击命中寒冷目标时引爆冰霜碎裂，造成范围冰伤并大幅提升破防值。',
+  },
+  shadow_chain_bolt: {
+    key: 'shadow_chain_bolt',
+    label: '暗影连锁',
+    tags: ['shadow', 'lightning'],
+    summary: '命中受暗影侵蚀的目标时，向周围最多 2 名敌人弹射暗影电弧。',
+  },
+  finisher_ember_burst: {
+    key: 'finisher_ember_burst',
+    label: '终结余烬',
+    tags: ['fire', 'curse'],
+    summary: '武器连招末段命中灼烧目标时引爆余烬冲击，并额外回复 8 点魔魂槽。',
+  },
+  stagger_blood_siphon: {
+    key: 'stagger_blood_siphon',
+    label: '破防噬血',
+    tags: ['stagger', 'blood'],
+    summary: '击破敌方架势时回复 6% 最大生命，并获得 1.6 秒幽步移速激增。',
+  },
+  curse_shadow_veil: {
+    key: 'curse_shadow_veil',
+    label: '深渊影幕',
+    tags: ['curse', 'shadow', 'dodge'],
+    summary: '污染值 ≥ 40 时，闪避释放暗影减速环并对周围敌群施加侵蚀标记。',
+  },
 };
 
 const MECHANISM_KEYS = Object.keys(MECHANISM_AFFIX_POOL) as GearMechanismKey[];
@@ -1789,6 +1825,38 @@ export function evaluateSynergies(upgrades: string[], curseCount: number): Syner
       name: '暗影处决',
       color: '#c084fc',
       summary: '对低于 35% 生命且受侵蚀的目标暴击增伤 +30%',
+    });
+  }
+  if (upgrades.includes('elem_ice') && upgrades.includes('elem_shadow')) {
+    out.push({
+      id: 'syn_frost_shadow',
+      name: '霜影碎甲',
+      color: '#67e8f9',
+      summary: '同时受寒冷与暗影侵蚀的目标，破防积累效率 +30%',
+    });
+  }
+  if (upgrades.includes('elem_blood') && upgrades.includes('elem_lightning')) {
+    out.push({
+      id: 'syn_blood_thunder',
+      name: '血雷狂潮',
+      color: '#fbbf24',
+      summary: '命中同时流血与感电的目标时，额外回复 4 点魔魂槽',
+    });
+  }
+  if (upgrades.includes('elem_fire') && curseCount >= 1) {
+    out.push({
+      id: 'syn_ember_pact',
+      name: '余烬契约',
+      color: '#fb923c',
+      summary: '攻击灼烧中的目标时暴击率额外 +8%',
+    });
+  }
+  if (upgrades.includes('beh_heavy_break') && (upgrades.includes('beh_flank_hunt') || upgrades.includes('beh_aftershock'))) {
+    out.push({
+      id: 'syn_hunter_finale',
+      name: '猎魂终结',
+      color: '#f59e0b',
+      summary: '武器连招末段与重击对失衡目标伤害额外 +25%',
     });
   }
   return out;
