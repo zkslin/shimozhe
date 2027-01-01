@@ -604,13 +604,15 @@ export interface TorchLight {
 
 export type RoomType = 'combat' | 'altar' | 'elite' | 'rest' | 'boss';
 
+export type DungeonTheme = 'abbey' | 'crypt' | 'abyss';
+
 export interface RoomDef {
   index: number;
   floor: number;
   floorName: string;
   roomName: string;
   type: RoomType;
-  theme: 'abbey' | 'crypt';
+  theme: DungeonTheme;
 }
 
 export interface PlayerState {

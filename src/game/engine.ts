@@ -58,6 +58,7 @@ import {
   AchievementToast,
   AltarNodeId,
   AltarNodeLevels,
+  DungeonTheme,
   AttackSpec,
   DemonSkillId,
   AttackStep,
@@ -1039,7 +1040,7 @@ export class GameEngine {
     }
   }
 
-  private setupRoomProps(theme: 'abbey' | 'crypt', withPillars: boolean) {
+  private setupRoomProps(theme: DungeonTheme, withPillars: boolean) {
     this.torches = [
       { x: 96, y: 54, phase: 0.2 },
       { x: 240, y: 54, phase: 1.7 },
@@ -1057,10 +1058,17 @@ export class GameEngine {
               { x: 175, y: 245, radius: 15, broken: false },
               { x: 465, y: 245, radius: 15, broken: false },
             ]
-          : [
-              { x: 205, y: 190, radius: 16, broken: false },
-              { x: 435, y: 190, radius: 16, broken: false },
-            ];
+          : theme === 'abyss'
+            ? [
+                { x: 162, y: 140, radius: 16, broken: false },
+                { x: 478, y: 140, radius: 16, broken: false },
+                { x: 162, y: 248, radius: 16, broken: false },
+                { x: 478, y: 248, radius: 16, broken: false },
+              ]
+            : [
+                { x: 205, y: 190, radius: 16, broken: false },
+                { x: 435, y: 190, radius: 16, broken: false },
+              ];
     } else {
       this.pillars = [];
     }
@@ -1106,9 +1114,9 @@ export class GameEngine {
     this.setupRoomProps(def.theme, def.type === 'combat' || def.type === 'elite');
     this.showBanner(`${def.floorName} · ${def.roomName}`, 2.4);
 
-    // Synced 5-room wave sequence (RoomController.gd ROOM_WAVES)
+    // 8-room 3-floor progression: Abbey -> Crypt (Boss 1) -> Abyss Blood Nest (Rest -> Elite -> Boss 2 Wolf King)
     if (index === 0) {
-      // Room 1/5: 2 melee, 0 ranged warm-up
+      // Room 1/8: 2 melee, 0 ranged warm-up
       this.roomGraceTimer = 2.6;
       this.showBanner(`${def.floorName} · ${def.roomName}（敌人即将苏醒）`, 2.6);
       const s1 = this.spawnEnemy('skeleton', 240, 138, false);
@@ -1116,7 +1124,7 @@ export class GameEngine {
       s1.attackCooldown = 1.6;
       s2.attackCooldown = 2.1;
     } else if (index === 1) {
-      // Room 2/5: smoothed curve -> 2 melee rushers + 1 ranged archer (iron_shield moved to Room 3+)
+      // Room 2/8: smoothed curve -> 2 melee rushers + 1 ranged archer (iron_shield moved to Room 3+)
       this.roomGraceTimer = 0.6;
       const r1 = this.spawnEnemy('skeleton', 225, 146, false);
       const r2 = this.spawnEnemy('skeleton', 405, 138, false);
@@ -1124,28 +1132,48 @@ export class GameEngine {
       r2.attackCooldown = 1.3;
       this.spawnEnemy('archer', 320, 96, false);
     } else if (index === 2) {
-      // Room 3/5: introduce high-defense iron_shield here
+      // Room 3/8: introduce high-defense iron_shield here
       this.roomGraceTimer = 0.5;
       this.spawnEnemy('iron_shield', 210, 148, false);
       this.spawnEnemy('butcher', 325, 128, false);
       this.spawnEnemy('bomber_bug', 445, 150, false);
       this.spawnEnemy('archer', 320, 96, false);
     } else if (index === 3) {
-      // Room 4/5: 2 elite melee, 2 ranged
+      // Room 4/8: 2 elite melee, 2 ranged
       this.roomGraceTimer = 0.5;
       this.spawnEnemy('butcher', 245, 138, true);
       this.spawnEnemy('iron_shield', 395, 138, true);
       this.spawnEnemy('archer', 185, 102, false);
       this.spawnEnemy('priest', 455, 102, false);
     } else if (index === 4) {
-      // Room 5/5: Boss Fallen Captain
+      // Room 5/8: Floor 2 Boss — Fallen Captain Valen
       this.roomGraceTimer = 0;
       this.spawnEnemy('boss_paladin', LOGICAL_WIDTH / 2, 126, false);
       soundEngine.playBossRoar();
+    } else if (index === 5) {
+      // Room 6/8: Floor 3 Rest Shrine — heal, purify corruption, or seal lockbox before the Blood Nest
+      this.roomGraceTimer = 0;
+      this.roomCleared = true;
+      this.portalOpen = true;
+      this.draftPrompted = true;
+      this.showBanner(`${def.floorName} · 按 F 与赎罪篝火交互，或北行进入血巢猎场`, 3.4);
+    } else if (index === 6) {
+      // Room 7/8: Floor 3 Abyssal Elite Hunt
+      this.roomGraceTimer = 0.5;
+      this.spawnEnemy('butcher', 220, 136, true);
+      this.spawnEnemy('iron_shield', 420, 136, true);
+      this.spawnEnemy('bomber_bug', 320, 162, true);
+      this.spawnEnemy('priest', 180, 96, false);
+      this.spawnEnemy('archer', 460, 96, true);
+    } else if (index === 7) {
+      // Room 8/8: Floor 3 Final Boss — Abyssal Wolf King Fenrir (3 phases)
+      this.roomGraceTimer = 0;
+      this.spawnEnemy('boss_wolf_king', LOGICAL_WIDTH / 2, 126, false);
+      soundEngine.playBossRoar();
     }
 
-    // Abyss Pact: PACT_AMBUSH (reinforcement_raid) adds +1..2 melee foes to non-boss rooms
-    if (index < 4 && this.hasAbyssPact('reinforcement_raid')) {
+    // Abyss Pact: PACT_AMBUSH (reinforcement_raid) adds +1..2 melee foes to combat/elite rooms
+    if ((def.type === 'combat' || def.type === 'elite') && this.hasAbyssPact('reinforcement_raid')) {
       const extraCount = index === 0 ? 1 : 1 + (Math.random() < 0.55 ? 1 : 0);
       for (let r = 0; r < extraCount; r++) {
         const extraKind: EnemyKind = Math.random() < 0.55 ? 'bomber_bug' : 'iron_shield';
@@ -5594,6 +5622,28 @@ export class GameEngine {
       soundEngine.playSwing(false, 'human');
     } else if (e.currentMove === 'curse_circle' && e.activeTelegraph) {
       this.spawnBurst(e.activeTelegraph.x, e.activeTelegraph.y, '#a855f7', 16, 95);
+      this.evaluateEnemyActiveHit(e);
+    } else if (e.currentMove === 'wolf_roar_slam' && e.activeTelegraph) {
+      soundEngine.playBossRoar();
+      this.shakeIntensity = Math.max(this.shakeIntensity, e.phase >= 3 ? 9 : 6);
+      this.spawnBurst(e.x, e.y, e.phase >= 3 ? '#dc2626' : '#f59e0b', e.phase >= 3 ? 24 : 16, 130);
+      if (e.phase >= 3) {
+        const angToPlayer = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        for (const offset of [-0.65, 0.65]) {
+          const px = Math.max(ARENA_BOUNDS.left + 26, Math.min(ARENA_BOUNDS.right - 26, e.x + Math.cos(angToPlayer + offset) * 64));
+          const py = Math.max(ARENA_BOUNDS.top + 26, Math.min(ARENA_BOUNDS.bottom - 26, e.y + Math.sin(angToPlayer + offset) * 54));
+          this.flamePools.push({
+            x: px,
+            y: py,
+            radius: 30,
+            life: 3.4,
+            maxLife: 3.4,
+            damage: 7,
+            tickAccum: 0.3,
+            kind: 'flame',
+          });
+        }
+      }
       this.evaluateEnemyActiveHit(e);
     } else {
       soundEngine.playSwing(e.isBoss || e.kind === 'butcher' || e.kind === 'iron_shield', e.kind === 'boss_wolf_king' ? 'wolf' : 'human');

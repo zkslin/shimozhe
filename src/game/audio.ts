@@ -2,7 +2,7 @@
 
 export type SoundForm = 'human' | 'pact' | 'wolf' | 'sacred' | 'demon' | 'half_demon';
 export type HitMaterial = 'bone' | 'armor' | 'flesh';
-export type DungeonAcousticTheme = 'abbey' | 'crypt';
+export type DungeonAcousticTheme = 'abbey' | 'crypt' | 'abyss';
 
 interface NoiseOptions {
   duration: number;
@@ -53,6 +53,13 @@ const ACOUSTIC_PROFILES: Record<DungeonAcousticTheme, AcousticProfile> = {
     damping: 0.46,
     cutoff: 2150,
     returnGain: 0.52,
+  },
+  abyss: {
+    duration: 2.55,
+    decay: 1.95,
+    damping: 0.38,
+    cutoff: 1850,
+    returnGain: 0.58,
   },
 };
 
