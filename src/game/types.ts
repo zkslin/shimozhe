@@ -68,7 +68,13 @@ export type GearMechanismKey =
   | 'burn_lightning_overload'
   | 'serrated_blood_blade'
   | 'thorn_heavy_plate'
-  | 'crimson_heart_pendant';
+  | 'crimson_heart_pendant'
+  | 'parry_blood_nova'
+  | 'frost_shatter_execute'
+  | 'shadow_chain_bolt'
+  | 'finisher_ember_burst'
+  | 'stagger_blood_siphon'
+  | 'curse_shadow_veil';
 
 export interface GearAffix {
   key: GearMechanismKey;
@@ -695,6 +701,8 @@ export interface PlayerState {
   ghostCritAttackId: number; // Keeps SHD_01 bonus active across all targets hit by the same swing
   dmnS5CritReady: boolean; // DMN_S5 next attack +30% crit damage (separate from SHD_01)
   dmnS5CritAttackId: number; // Keeps DMN_S5 bonus active across all targets hit by the same swing
+  parryNovaTimer: number; // parry_blood_nova 1.8s primed window after perfect dodge
+  parryNovaAttackId: number; // Keeps parry_blood_nova active across all targets hit by the same swing
   nightfallTimer: number; // SHD_06 crit shadow wave buff
   hpDrainAccum: number; // CRS_03 1 HP/sec drain accumulator
   dashHitEnemyIds: number[]; // CRS_05 dash-through deduplication
