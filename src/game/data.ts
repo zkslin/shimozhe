@@ -1361,6 +1361,30 @@ export const DUNGEON_ROOMS: RoomDef[] = [
     type: 'boss',
     theme: 'crypt',
   },
+  {
+    index: 5,
+    floor: 3,
+    floorName: '第三层 · 深渊血巢',
+    roomName: '赎罪篝火 · 休整圣坛',
+    type: 'rest',
+    theme: 'abyss',
+  },
+  {
+    index: 6,
+    floor: 3,
+    floorName: '第三层 · 深渊血巢',
+    roomName: '血巢猎场 · 精锐围猎',
+    type: 'elite',
+    theme: 'abyss',
+  },
+  {
+    index: 7,
+    floor: 3,
+    floorName: '第三层 · 深渊血巢',
+    roomName: '猩红王座 · 深渊狼王',
+    type: 'boss',
+    theme: 'abyss',
+  },
 ];
 
 export const ELEMENT_INFO: Record<

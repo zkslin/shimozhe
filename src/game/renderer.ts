@@ -2,7 +2,7 @@ import { ARENA_BOUNDS, DUNGEON_ROOMS, ELEMENT_INFO, LOGICAL_HEIGHT, LOGICAL_WIDT
 import { getGearRaritySpec } from './rarityConfig';
 import { GameEngine } from './engine';
 import { drawHeroFootprint, drawIronweightHero } from './heroSprite';
-import { CritFlashEffect, EnemyEntity, FloatingText, LootDrop, PowerForm, TelegraphZone, WeaponType } from './types';
+import { CritFlashEffect, DungeonTheme, EnemyEntity, FloatingText, LootDrop, PowerForm, TelegraphZone, WeaponType } from './types';
 
 // Heavy dark-iron footstep residual trail in combat/title scene
 const combatFootprints: Array<{ x: number; y: number; facing: number; alpha: number; demon: boolean }> = [];
@@ -11,9 +11,10 @@ let combatStepToggle = false;
 let lastHeroPos: { x: number; y: number } | null = null;
 
 // Cached HD-2D procedural stone arena textures (1280x720) per theme for 60fps performance
-const arenaCache: Record<'abbey' | 'crypt', HTMLCanvasElement | null> = {
+const arenaCache: Record<DungeonTheme, HTMLCanvasElement | null> = {
   abbey: null,
   crypt: null,
+  abyss: null,
 };
 
 // Offscreen cached glow/dust particle sprites & static vignette to avoid 50-150+ per-frame gradient allocations
@@ -109,10 +110,11 @@ function seededRand(seed: number): number {
   return x - Math.floor(x);
 }
 
-function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasElement | null {
+function getOrBuildArenaBackdrop(theme: DungeonTheme, scale: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const key = isCrypt ? 'crypt' : 'abbey';
-  if (arenaCache[key]) return arenaCache[key];
+  if (arenaCache[theme]) return arenaCache[theme];
+  const isCrypt = theme === 'crypt';
+  const isAbyss = theme === 'abyss';
 
   const c = document.createElement('canvas');
   c.width = LOGICAL_WIDTH * scale;
@@ -130,16 +132,16 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
 
   // Deep atmospheric abyss outer margin
   const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-  bgGrad.addColorStop(0, '#0B0A0D');
-  bgGrad.addColorStop(1, '#060508');
+  bgGrad.addColorStop(0, isAbyss ? '#0f070a' : '#0B0A0D');
+  bgGrad.addColorStop(1, isAbyss ? '#070305' : '#060508');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-  // Base Stone Floor in deep charcoal & cool slate (#141216 ~ #242029)
+  // Base Stone Floor in deep charcoal, cool slate, or obsidian-crimson
   const floorGrad = ctx.createLinearGradient(0, T, 0, B);
-  floorGrad.addColorStop(0, '#141216');
-  floorGrad.addColorStop(0.5, isCrypt ? '#1b1822' : '#1d1a21');
-  floorGrad.addColorStop(1, '#121015');
+  floorGrad.addColorStop(0, isAbyss ? '#160d10' : '#141216');
+  floorGrad.addColorStop(0.5, isAbyss ? '#211217' : isCrypt ? '#1b1822' : '#1d1a21');
+  floorGrad.addColorStop(1, isAbyss ? '#120a0d' : '#121015');
   ctx.fillStyle = floorGrad;
   ctx.fillRect(L, T, R - L, B - T);
 
@@ -158,30 +160,36 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
       if (w <= 1 || h <= 1) continue;
 
       const r = seededRand(idx * 3.1);
-      const baseShade = isCrypt
+      const baseShade = isAbyss
         ? r > 0.72
-          ? '#242029'
+          ? '#28161c'
           : r < 0.25
-            ? '#141216'
-            : '#1c1922'
-        : r > 0.72
-          ? '#221e27'
-          : r < 0.25
-            ? '#151318'
-            : '#1b1820';
+            ? '#130b0e'
+            : '#1e1116'
+        : isCrypt
+          ? r > 0.72
+            ? '#242029'
+            : r < 0.25
+              ? '#141216'
+              : '#1c1922'
+          : r > 0.72
+            ? '#221e27'
+            : r < 0.25
+              ? '#151318'
+              : '#1b1820';
 
       ctx.fillStyle = baseShade;
       ctx.fillRect(x0, gy, w, h);
 
       // Subtle top stone bevel & inked mortar shadow
-      ctx.fillStyle = 'rgba(210, 200, 220, 0.032)';
+      ctx.fillStyle = isAbyss ? 'rgba(220, 120, 120, 0.036)' : 'rgba(210, 200, 220, 0.032)';
       ctx.fillRect(x0, gy, w, 1.2);
       ctx.fillStyle = 'rgba(11, 10, 13, 0.55)';
       ctx.fillRect(x0, gy + h - 1, w, 1);
 
       // Hand-drawn fracture cracks
       if (r > 0.58) {
-        ctx.strokeStyle = 'rgba(11, 10, 13, 0.65)';
+        ctx.strokeStyle = isAbyss && r > 0.84 ? 'rgba(185, 28, 28, 0.34)' : 'rgba(11, 10, 13, 0.65)';
         ctx.lineWidth = 0.85;
         ctx.beginPath();
         ctx.moveTo(x0 + w * 0.2, gy + h * 0.28);
@@ -190,7 +198,11 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
         ctx.stroke();
       }
       if (r < 0.14) {
-        ctx.fillStyle = isCrypt ? 'rgba(157, 78, 221, 0.09)' : 'rgba(200, 168, 120, 0.045)';
+        ctx.fillStyle = isAbyss
+          ? 'rgba(220, 38, 38, 0.11)'
+          : isCrypt
+            ? 'rgba(157, 78, 221, 0.09)'
+            : 'rgba(200, 168, 120, 0.045)';
         ctx.beginPath();
         ctx.ellipse(x0 + w * 0.5, gy + h * 0.5, w * 0.3, h * 0.22, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -206,8 +218,8 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
     ctx.fillRect(nx, ny, 1.5, 1.5);
   }
 
-  // Subtle low-contrast center ritual runner (Abbey) or engraved seal (Crypt)
-  if (!isCrypt) {
+  // Subtle low-contrast center ritual runner (Abbey), engraved seal (Crypt), or crimson fang-circle (Abyss)
+  if (theme === 'abbey') {
     const cx = LOGICAL_WIDTH / 2;
     const carpetGrad = ctx.createLinearGradient(cx - 46, 0, cx + 46, 0);
     carpetGrad.addColorStop(0, 'rgba(54, 18, 26, 0.36)');
@@ -221,6 +233,25 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
     ctx.strokeRect(cx - 41, T + 6, 82, B - T - 12);
     ctx.strokeStyle = 'rgba(200, 168, 120, 0.12)';
     ctx.strokeRect(cx - 37, T + 10, 74, B - T - 20);
+  } else if (isAbyss) {
+    const cx = LOGICAL_WIDTH / 2;
+    const cy = (T + B) / 2;
+    ctx.strokeStyle = 'rgba(220, 38, 38, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.18)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 60, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let a = 0; a < 12; a++) {
+      const ang = (a * Math.PI) / 6;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 60, cy + Math.sin(ang) * 60);
+      ctx.lineTo(cx + Math.cos(ang) * 88, cy + Math.sin(ang) * 88);
+      ctx.stroke();
+    }
   } else {
     const cx = LOGICAL_WIDTH / 2;
     const cy = (T + B) / 2;
@@ -245,9 +276,9 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
   // 3/4 Oblique North Gothic Wall with Arch Alcoves & Shadow Lip
   const wallTop = T - 42;
   const wallGrad = ctx.createLinearGradient(0, wallTop, 0, T);
-  wallGrad.addColorStop(0, isCrypt ? '#1b1d2b' : '#231c28');
-  wallGrad.addColorStop(0.7, isCrypt ? '#26293d' : '#302636');
-  wallGrad.addColorStop(1, isCrypt ? '#151622' : '#19141d');
+  wallGrad.addColorStop(0, isAbyss ? '#231116' : isCrypt ? '#1b1d2b' : '#231c28');
+  wallGrad.addColorStop(0.7, isAbyss ? '#321820' : isCrypt ? '#26293d' : '#302636');
+  wallGrad.addColorStop(1, isAbyss ? '#170b0e' : isCrypt ? '#151622' : '#19141d');
   ctx.fillStyle = wallGrad;
   ctx.fillRect(L - 12, wallTop, R - L + 24, 42);
 
@@ -277,12 +308,12 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
     ctx.lineTo(ax - 12, T);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 240, 220, 0.08)';
+    ctx.strokeStyle = isAbyss ? 'rgba(239, 68, 68, 0.14)' : 'rgba(255, 240, 220, 0.08)';
     ctx.stroke();
   }
 
   // Wall Top Cornice & Floor Ambient Occlusion Shadow
-  ctx.fillStyle = isCrypt ? '#10111a' : '#141017';
+  ctx.fillStyle = isAbyss ? '#14090c' : isCrypt ? '#10111a' : '#141017';
   ctx.fillRect(L - 14, wallTop - 4, R - L + 28, 5);
   const aoGrad = ctx.createLinearGradient(0, T, 0, T + 18);
   aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
@@ -332,13 +363,13 @@ function getOrBuildArenaBackdrop(isCrypt: boolean, scale: number): HTMLCanvasEle
   ctx.strokeRect(L, T, R - L, B - T);
 
   ctx.restore();
-  arenaCache[key] = c;
+  arenaCache[theme] = c;
   return c;
 }
 
 export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, scale = 2) {
   const def = DUNGEON_ROOMS[engine.roomIndex] ?? DUNGEON_ROOMS[0];
-  const isCrypt = def.theme === 'crypt';
+  const theme = def.theme;
 
   ctx.save();
   ctx.scale(scale, scale);
@@ -366,7 +397,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, sc
   ctx.translate(-focusX, -focusY);
 
   // 1. Pre-baked HD-2D Dungeon Floor & 3/4 Architecture
-  const backdrop = getOrBuildArenaBackdrop(isCrypt, scale);
+  const backdrop = getOrBuildArenaBackdrop(theme, scale);
   if (backdrop) {
     ctx.drawImage(backdrop, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   } else {
@@ -375,7 +406,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, sc
   }
 
   // 2. Dynamic Wall Torches + Ground Light Pools (under characters)
-  drawFloorTorchPools(ctx, engine, isCrypt);
+  drawFloorTorchPools(ctx, engine, theme);
 
   // 2.5. Stagger-Break Ground Crack Decals & Floor Dust Puffs
   if (engine.groundCracks.length > 0) {
@@ -556,7 +587,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, sc
 
   for (const item of items) {
     if (item.kind === 'pillar') {
-      drawPillar(ctx, item.x, item.y, item.r, isCrypt);
+      drawPillar(ctx, item.x, item.y, item.r, theme);
     } else if (item.kind === 'enemy') {
       drawEnemy(
         ctx,
@@ -923,7 +954,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, sc
   }
 
   // 10. HD-2D Volumetric God-Rays, Torch Bloom & Tilt-Shift Depth Framing
-  drawHd2dAtmosphere(ctx, engine, isCrypt);
+  drawHd2dAtmosphere(ctx, engine, theme);
 
   // 10.5. Toggleable Hitbox & Frame State Debug Overlay (F3 / Tab) in world space
   if (engine.settings.hitboxDebug) {
@@ -1207,7 +1238,9 @@ function drawMeleeCritFloatingText(
   ctx.restore();
 }
 
-function drawFloorTorchPools(ctx: CanvasRenderingContext2D, engine: GameEngine, isCrypt: boolean) {
+function drawFloorTorchPools(ctx: CanvasRenderingContext2D, engine: GameEngine, theme: DungeonTheme) {
+  const isCrypt = theme === 'crypt';
+  const isAbyss = theme === 'abyss';
   ctx.save();
   for (const t of engine.torches) {
     const flicker = Math.sin(engine.time * 11 + t.phase) * 2.5;
@@ -1215,7 +1248,11 @@ function drawFloorTorchPools(ctx: CanvasRenderingContext2D, engine: GameEngine, 
     // Warm floor bounce pool
     const poolR = 54 + flicker;
     const pool = ctx.createRadialGradient(t.x, t.y + 18, 2, t.x, t.y + 18, poolR);
-    if (isCrypt) {
+    if (isAbyss) {
+      pool.addColorStop(0, 'rgba(220, 38, 38, 0.2)');
+      pool.addColorStop(0.5, 'rgba(180, 83, 9, 0.09)');
+      pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    } else if (isCrypt) {
       pool.addColorStop(0, 'rgba(168, 85, 247, 0.14)');
       pool.addColorStop(0.5, 'rgba(234, 88, 12, 0.08)');
       pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -1236,7 +1273,7 @@ function drawFloorTorchPools(ctx: CanvasRenderingContext2D, engine: GameEngine, 
     ctx.fillRect(t.x - 3.5, t.y - 3, 7, 2.5);
 
     // Multi-layered Flame
-    ctx.fillStyle = isCrypt ? '#a855f7' : '#ea580c';
+    ctx.fillStyle = isAbyss ? '#dc2626' : isCrypt ? '#a855f7' : '#ea580c';
     ctx.beginPath();
     ctx.moveTo(t.x - 3.5, t.y - 2);
     ctx.quadraticCurveTo(t.x, t.y - 12 + flicker * 0.35, t.x + 3.5, t.y - 2);
@@ -1580,7 +1617,9 @@ function drawInteractPrompt(
   ctx.restore();
 }
 
-function drawPillar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, isCrypt: boolean) {
+function drawPillar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, theme: DungeonTheme) {
+  const isCrypt = theme === 'crypt';
+  const isAbyss = theme === 'abyss';
   ctx.save();
   // Oblique cast shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
@@ -1590,17 +1629,17 @@ function drawPillar(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
 
   // 3/4 Column shaft with cylindrical gradient
   const colGrad = ctx.createLinearGradient(x - r, y, x + r, y);
-  colGrad.addColorStop(0, isCrypt ? '#434766' : '#4a4054');
-  colGrad.addColorStop(0.45, isCrypt ? '#2b2e45' : '#322b3a');
-  colGrad.addColorStop(1, isCrypt ? '#161724' : '#19151e');
+  colGrad.addColorStop(0, isAbyss ? '#5a2832' : isCrypt ? '#434766' : '#4a4054');
+  colGrad.addColorStop(0.45, isAbyss ? '#381921' : isCrypt ? '#2b2e45' : '#322b3a');
+  colGrad.addColorStop(1, isAbyss ? '#1a0c10' : isCrypt ? '#161724' : '#19151e');
   ctx.fillStyle = colGrad;
   ctx.fillRect(x - r + 2, y - 30, (r - 2) * 2, 32);
 
   // Carved stone base plinth
-  ctx.fillStyle = isCrypt ? '#222436' : '#28222e';
+  ctx.fillStyle = isAbyss ? '#2b1319' : isCrypt ? '#222436' : '#28222e';
   ctx.fillRect(x - r, y - 3, r * 2, 6);
   // Top capital
-  ctx.fillStyle = isCrypt ? '#3b3f5c' : '#43394d';
+  ctx.fillStyle = isAbyss ? '#4f222b' : isCrypt ? '#3b3f5c' : '#43394d';
   ctx.fillRect(x - r, y - 34, r * 2, 7);
   ctx.strokeStyle = 'rgba(255, 240, 220, 0.14)';
   ctx.lineWidth = 0.75;
@@ -2736,12 +2775,18 @@ function drawHitboxDebugOverlay(ctx: CanvasRenderingContext2D, engine: GameEngin
   ctx.restore();
 }
 
-function drawHd2dAtmosphere(ctx: CanvasRenderingContext2D, engine: GameEngine, isCrypt: boolean) {
+function drawHd2dAtmosphere(ctx: CanvasRenderingContext2D, engine: GameEngine, theme: DungeonTheme) {
+  const isCrypt = theme === 'crypt';
+  const isAbyss = theme === 'abyss';
   ctx.save();
 
   // 1. Diagonal HD-2D Volumetric God-Rays from upper gothic openings
   ctx.globalCompositeOperation = 'lighter';
-  const rayColor = isCrypt ? 'rgba(139, 92, 246, 0.045)' : 'rgba(245, 195, 130, 0.055)';
+  const rayColor = isAbyss
+    ? 'rgba(220, 38, 38, 0.055)'
+    : isCrypt
+      ? 'rgba(139, 92, 246, 0.045)'
+      : 'rgba(245, 195, 130, 0.055)';
   for (let i = 0; i < 3; i++) {
     const rx = 140 + i * 175;
     const sway = Math.sin(engine.time * 0.6 + i) * 6;
@@ -2762,7 +2807,14 @@ function drawHd2dAtmosphere(ctx: CanvasRenderingContext2D, engine: GameEngine, i
   for (const t of engine.torches) {
     const r = 48 + Math.sin(engine.time * 10 + t.phase) * 4;
     const tg = ctx.createRadialGradient(t.x, t.y - 4, 2, t.x, t.y - 4, r);
-    tg.addColorStop(0, isCrypt ? 'rgba(168, 85, 247, 0.16)' : 'rgba(249, 115, 22, 0.22)');
+    tg.addColorStop(
+      0,
+      isAbyss
+        ? 'rgba(220, 38, 38, 0.2)'
+        : isCrypt
+          ? 'rgba(168, 85, 247, 0.16)'
+          : 'rgba(249, 115, 22, 0.22)'
+    );
     tg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = tg;
     ctx.beginPath();
@@ -2782,7 +2834,11 @@ function drawHd2dAtmosphere(ctx: CanvasRenderingContext2D, engine: GameEngine, i
   );
   centerGlow.addColorStop(
     0,
-    isCrypt ? `rgba(218, 165, 92, ${centerPulse.toFixed(3)})` : `rgba(255, 184, 77, ${(centerPulse * 1.25).toFixed(3)})`
+    isAbyss
+      ? `rgba(220, 38, 38, ${(centerPulse * 1.15).toFixed(3)})`
+      : isCrypt
+        ? `rgba(218, 165, 92, ${centerPulse.toFixed(3)})`
+        : `rgba(255, 184, 77, ${(centerPulse * 1.25).toFixed(3)})`
   );
   centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = centerGlow;
