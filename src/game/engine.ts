@@ -2354,14 +2354,14 @@ export class GameEngine {
       }
     }
 
-    // Dash-Strike cancel: attacking during the final 40% of dodge launches an empowered L1
-    if ((mappedStep === 'L1' || action === 'ATTACK') && p.actionState === 'dodge' && p.actionDuration > 0 && progress >= 0.6) {
+    // Dash-Strike cancel: attacking during the final 48% of dodge launches an empowered L1
+    if ((mappedStep === 'L1' || action === 'ATTACK') && p.actionState === 'dodge' && p.actionDuration > 0 && progress >= 0.52) {
       p.isDashStrike = true;
       this.executePlayerAction('L1');
       return;
     }
 
-    // Snappy combo chaining at >=60% recovery (supports 2/3/5-hit weapon combos)
+    // Snappy combo chaining at >=54% recovery (supports 2/3/5-hit weapon combos)
     const comboLen = WEAPON_ATTACKS[p.weapon].combo.length;
     if (
       p.actionState === 'recovery' &&
@@ -2369,7 +2369,7 @@ export class GameEngine {
       p.comboStep < comboLen &&
       (mappedStep === 'L2' || mappedStep === 'L3' || mappedStep === 'L4' || mappedStep === 'L5') &&
       p.actionDuration > 0 &&
-      progress >= 0.6
+      progress >= 0.54
     ) {
       this.executePlayerAction(mappedStep);
       return;
@@ -3201,6 +3201,11 @@ export class GameEngine {
         }
       }
     }
+    if (isRealHitDodge) {
+      this.triggerHitstop(0.036, 0.14);
+      p.ghostStepTimer = Math.max(p.ghostStepTimer, 0.9);
+      this.spawnBurst(p.x, p.y, '#7dd3fc', 10, 95);
+    }
     if (isRealHitDodge && this.hasMechanism('parry_blood_nova')) {
       p.parryNovaTimer = 1.8;
       this.addFloatingText(p.x, p.y - 48, '血契蓄能!', '#fb7185', 9.5, true);
@@ -3981,6 +3986,23 @@ export class GameEngine {
     const comboDefForDmg = WEAPON_ATTACKS[p.weapon].combo;
     const isBasicForDmg = atk.step !== 'HEAVY' && atk.step !== 'SKILL_E';
     const isFinisherForDmg = isBasicForDmg && atk.step === comboDefForDmg[comboDefForDmg.length - 1].step;
+    const isCounterStrike = !isShieldBlocked && enemy.state === 'windup' && !enemy.bossInvuln;
+    if (isCounterStrike) {
+      independentMult *= 1.15;
+      enemy.staggerGauge += atk.isHeavy ? 14 : 7;
+      this.triggerHitstop(Math.max(atk.hitstop + 0.018, 0.048), 0.08);
+      this.spawnBurst(enemy.x, enemy.y, '#fde047', 12, 115);
+      this.addFloatingText(enemy.x + 18, enemy.y - enemy.radius - 26, '破招!', '#fde047', 12, true);
+      if (enemy.isBoss) {
+        this.recordStat('totalBossCounters', 1);
+      }
+    }
+    if (isFinisherForDmg && !isShieldBlocked) {
+      this.triggerHitstop(Math.max(atk.hitstop + 0.016, 0.042), 0.06);
+      this.dirShakeAngle = p.attackAngle;
+      this.dirShakeAmp = Math.max(this.dirShakeAmp, 6.5);
+      this.dirShakeTime = 0;
+    }
     if (
       enemy.state === 'stagger' &&
       (atk.isHeavy || isFinisherForDmg) &&
