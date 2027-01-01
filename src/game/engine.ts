@@ -4142,14 +4142,10 @@ export class GameEngine {
           Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 115
         ) {
           chains++;
-          other.hp -= 14;
-          other.hitFlash = 0.1;
+          const chainAng = Math.atan2(other.y - enemy.y, other.x - enemy.x);
+          this.damageEnemy(other, 14, chainAng, 25, false, false, 0, 'normal');
           this.applyElementToEnemy(other, 'shadow');
           this.spawnBurst(other.x, other.y, '#c084fc', 7, 75);
-          this.addFloatingText(other.x, other.y - 20, '14', '#c084fc', 9.5);
-          if (other.hp <= 0) {
-            this.handleEnemyDeath(other);
-          }
         }
       }
     }
